@@ -207,25 +207,49 @@ async function doSearch(){
 
   btn.textContent = '查詢中…';
   btn.disabled = true;
+  err.textContent = '';
 
-  try {
-    const url = `${API_URL}?grade=${encodeURIComponent(grade)}&name=${encodeURIComponent(name)}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if(data.error){ err.textContent = data.error; return; }
-    showResult(data.grade, { n: data.n, stats: data.stats, all_eng: data.all_eng, all_math: data.all_math, all_total: data.all_total }, data.student);
-  } catch(e) {
-    err.textContent = '查詢失敗，請稍後再試';
-  } finally {
+  const cbName = 'cb_' + Date.now();
+  const url = `${API_URL}?grade=${encodeURIComponent(grade)}&name=${encodeURIComponent(name)}&callback=${cbName}`;
+  const script = document.createElement('script');
+
+  const timer = setTimeout(()=>{
+    cleanup();
+    err.textContent = '查詢逾時，請確認網路後再試';
     btn.textContent = '查詢成績';
     btn.disabled = false;
+  }, 15000);
+
+  function cleanup(){
+    clearTimeout(timer);
+    delete window[cbName];
+    if(script.parentNode) script.parentNode.removeChild(script);
   }
+
+  window[cbName] = function(data){
+    cleanup();
+    btn.textContent = '查詢成績';
+    btn.disabled = false;
+    if(data.error){ err.textContent = data.error; return; }
+    showResult(data.grade, { n: data.n, stats: data.stats, all_eng: data.all_eng, all_math: data.all_math, all_total: data.all_total }, data.student);
+  };
+
+  script.onerror = function(){
+    cleanup();
+    err.textContent = '連線失敗，請稍後再試';
+    btn.textContent = '查詢成績';
+    btn.disabled = false;
+  };
+
+  document.head.appendChild(script);
+  script.src = url;
 }
 
 function pct(rank, n){ return Math.round((n - rank) / n * 100); }
 
 function showResult(grade, gd, student){
   const n = gd.n;
+  document.getElementById('search-view').style.display = 'none';
   document.getElementById('r-name').textContent = student.name;
   document.getElementById('r-grade').textContent = grade + '　共 '+n+' 人計入排名';
 
